@@ -9,7 +9,7 @@ from __future__ import annotations
 import pandas as pd
 
 from .db import ARTIFACTS_DIR, connect
-from .features import FEATURE_COLUMNS, FILL_MISSING, features_sql
+from .features import FILL_MISSING, RACE_COLUMNS, features_sql
 
 
 def build() -> pd.DataFrame:
@@ -34,7 +34,7 @@ def build() -> pd.DataFrame:
     for col, fill in FILL_MISSING.items():
         out[col] = out[col].fillna(fill)
     out = out.dropna(subset=["actual_finish"])  # only rows with a known label
-    out[FEATURE_COLUMNS] = out[FEATURE_COLUMNS].astype("float32")
+    out[RACE_COLUMNS] = out[RACE_COLUMNS].astype("float32")
     return out
 
 

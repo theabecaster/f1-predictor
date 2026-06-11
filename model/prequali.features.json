@@ -1,0 +1,34 @@
+{
+  "model_version": "2026-06-11",
+  "model_name": "prequali",
+  "input_name": "input",
+  "features": [
+    {
+      "name": "avg_finish_last5",
+      "dtype": "float32",
+      "fill_missing": 11.0
+    },
+    {
+      "name": "constructor_points_share",
+      "dtype": "float32",
+      "fill_missing": 0.05
+    },
+    {
+      "name": "track_avg_finish",
+      "dtype": "float32",
+      "fill_missing": 11.0
+    },
+    {
+      "name": "dnf_rate_last10",
+      "dtype": "float32",
+      "fill_missing": 0.1
+    },
+    {
+      "name": "championship_position",
+      "dtype": "float32",
+      "fill_missing": 11.0
+    }
+  ],
+  "features_sql_sha256": "4f5e1dbe4c2e0ccfcc850e77b69d435e334c4890b81c0d4b6315be9a3096f475",
+  "target": "finish_position_regression"
+}

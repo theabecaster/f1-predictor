@@ -1,4 +1,5 @@
 pub mod app;
+pub mod championship;
 pub mod db;
 pub mod domain;
 pub mod event;

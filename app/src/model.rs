@@ -13,8 +13,8 @@ pub struct Predictor {
 }
 
 impl Predictor {
-    pub fn load(root: &Path, input_name: &str) -> Result<Self> {
-        let path = root.join("model/model.onnx");
+    pub fn load(root: &Path, name: &str, input_name: &str) -> Result<Self> {
+        let path = root.join(format!("model/{name}.onnx"));
         let session = Session::builder()?
             .commit_from_file(&path)
             .with_context(|| format!("loading {}", path.display()))?;

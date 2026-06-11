@@ -1,4 +1,9 @@
-"""Feature contract shared by all ml scripts."""
+"""Feature contracts shared by all ml scripts.
+
+Two models share shared/features.sql:
+  "race"     — full feature set, used once qualifying for the race is known
+  "prequali" — only features knowable before Saturday qualifying
+"""
 
 from __future__ import annotations
 
@@ -6,20 +11,38 @@ import hashlib
 
 from .db import FEATURES_SQL_PATH
 
-# Order matters: this is the model input column order, mirrored in features.json.
-FEATURE_COLUMNS = [
-    "grid_position",
+# Pre-quali features: knowable any time after the previous race.
+# Set chosen by greedy forward selection on 2024 validation (f1ml.ablate);
+# avg_finish_last3 / constructor_form_last3 / teammate_quali_delta were
+# dropped as collinear noise (no val improvement).
+PREQUALI_COLUMNS = [
     "avg_finish_last5",
     "constructor_points_share",
+    "track_avg_finish",
+    "dnf_rate_last10",
     "championship_position",
 ]
 
-# Used for rookies / round-1 cold starts; midfield-ish neutral values.
+# Race model adds the target race's own qualifying information.
+RACE_COLUMNS = ["grid_position", "quali_gap_pct"] + PREQUALI_COLUMNS
+
+# Neutral midfield fills for rookies / round-1 cold starts / missing data.
 FILL_MISSING = {
     "grid_position": 11.0,
+    "quali_gap_pct": 2.0,            # ~midfield gap in percent
     "avg_finish_last5": 11.0,
+    "avg_finish_last3": 11.0,
+    "constructor_form_last3": 4.0,   # ~midfield team points per event
     "constructor_points_share": 0.05,
+    "track_avg_finish": 11.0,
+    "dnf_rate_last10": 0.1,
+    "teammate_quali_delta": 0.0,
     "championship_position": 11.0,
+}
+
+MODELS = {
+    "race": RACE_COLUMNS,
+    "prequali": PREQUALI_COLUMNS,
 }
 
 DISPLAY_COLUMNS = [

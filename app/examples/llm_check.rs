@@ -11,7 +11,7 @@ async fn main() -> anyhow::Result<()> {
     println!("endpoint: {} model: {}", ep.url, ep.model);
 
     let root = db::find_root(None)?;
-    let contract = features::load_contract(&root)?;
+    let contract = features::load_contract(&root, "prequali")?;
     let race = Race {
         race_id: "2026_7".into(),
         season: 2026,
@@ -21,6 +21,7 @@ async fn main() -> anyhow::Result<()> {
         race_date: "2026-06-14".into(),
         has_results: false,
         has_qualifying: false,
+        has_sprint: false,
     };
     let driver = DriverPrediction {
         driver_id: "antonelli".into(),
@@ -28,7 +29,7 @@ async fn main() -> anyhow::Result<()> {
         full_name: "Andrea Kimi Antonelli".into(),
         constructor_name: Some("Mercedes".into()),
         actual_finish: None,
-        features: vec![20.0, 2.4, 0.31, 1.0],
+        features: contract.features.iter().map(|f| f.fill_missing).collect(),
         score: 5.61,
         predicted_pos: 1,
     };

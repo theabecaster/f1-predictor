@@ -1,0 +1,34 @@
+"""Print the Python-side predicted order for a race — used to (re)generate
+the GOLDEN_ORDER constant in app/tests/golden_race.rs after a retrain.
+
+Run:  uv run python -m f1ml.golden 2025 10
+"""
+
+from __future__ import annotations
+
+import sys
+
+import pandas as pd
+import xgboost as xgb
+
+from .db import ARTIFACTS_DIR
+from .features import RACE_COLUMNS
+
+
+def main() -> None:
+    season, rnd = int(sys.argv[1]), int(sys.argv[2])
+    df = pd.read_parquet(ARTIFACTS_DIR / "features.parquet")
+    g = df[(df.season == season) & (df["round"] == rnd)].copy()
+    model = xgb.XGBRegressor()
+    model.load_model(ARTIFACTS_DIR / "model_race.json")
+    g["score"] = model.predict(g[RACE_COLUMNS].to_numpy(dtype="float32"))
+    g = g.sort_values(["score", "driver_id"])
+    print(f"// golden order for {season} round {rnd} (race model)")
+    ids = list(g.driver_id)
+    for i in range(0, len(ids), 5):
+        row = ", ".join(f'"{d}"' for d in ids[i:i + 5])
+        print(f"    {row},")
+
+
+if __name__ == "__main__":
+    main()

@@ -56,11 +56,16 @@ fn upsert_race(conn: &Connection, race: &Value) -> Result<String> {
     let season: i64 = race["season"].as_str().context("season")?.parse()?;
     let round: i64 = race["round"].as_str().context("round")?.parse()?;
     let race_id = format!("{season}_{round}");
+    // schedule payloads carry a "Sprint" block on sprint weekends; results
+    // payloads don't, so never downgrade an existing 1
+    let has_sprint = if race.get("Sprint").is_some() { 1i64 } else { 0 };
     conn.execute(
-        "INSERT INTO races (race_id, season, round, circuit_id, race_name, race_date, race_time)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        "INSERT INTO races (race_id, season, round, circuit_id, race_name, race_date,
+                            race_time, has_sprint)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT(race_id) DO UPDATE SET race_name=excluded.race_name,
-           race_date=excluded.race_date, race_time=excluded.race_time",
+           race_date=excluded.race_date, race_time=excluded.race_time,
+           has_sprint=MAX(races.has_sprint, excluded.has_sprint)",
         rusqlite::params![
             race_id,
             season,
@@ -68,7 +73,8 @@ fn upsert_race(conn: &Connection, race: &Value) -> Result<String> {
             race["Circuit"]["circuitId"].as_str(),
             race["raceName"].as_str(),
             race["date"].as_str(),
-            race["time"].as_str()
+            race["time"].as_str(),
+            has_sprint
         ],
     )?;
     Ok(race_id)

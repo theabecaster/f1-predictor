@@ -1,0 +1,19 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+      - name: cargo build
+        run: cargo build --release --manifest-path app/Cargo.toml
+      # the golden-race test needs data/f1.db, which is not in the repo;
+      # build-only in CI, run `make test` locally after `make data`

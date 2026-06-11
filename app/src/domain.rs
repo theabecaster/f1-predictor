@@ -10,6 +10,7 @@ pub struct Race {
     pub race_date: String,
     pub has_results: bool,
     pub has_qualifying: bool,
+    pub has_sprint: bool,
 }
 
 /// One driver's row out of shared/features.sql, plus the model score.
@@ -35,6 +36,8 @@ pub struct FeatureSpec {
 #[derive(Debug, Clone, Deserialize)]
 pub struct FeatureContract {
     pub model_version: String,
+    #[serde(default)]
+    pub model_name: String,
     pub input_name: String,
     pub features: Vec<FeatureSpec>,
     pub features_sql_sha256: String,

@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS races (
     race_name   TEXT NOT NULL,
     race_date   TEXT NOT NULL,              -- ISO date
     race_time   TEXT,                       -- ISO time (UTC), nullable for old races
+    has_sprint  INTEGER NOT NULL DEFAULT 0, -- 1 if the weekend includes a sprint
     UNIQUE (season, round)
 );
 
@@ -89,3 +90,7 @@ CREATE TABLE IF NOT EXISTS sync_log (
 
 CREATE INDEX IF NOT EXISTS idx_results_driver ON results (driver_id);
 CREATE INDEX IF NOT EXISTS idx_races_season ON races (season, round);
+CREATE INDEX IF NOT EXISTS idx_races_circuit ON races (circuit_id, race_date);
+CREATE INDEX IF NOT EXISTS idx_races_date ON races (race_date);
+CREATE INDEX IF NOT EXISTS idx_qualifying_driver ON qualifying (driver_id);
+CREATE INDEX IF NOT EXISTS idx_results_constructor ON results (constructor_id);

@@ -2,6 +2,7 @@ mod driver_detail;
 mod model_info;
 mod prediction;
 mod race_list;
+mod season;
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -49,6 +50,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         Screen::RaceList => race_list::render(frame, app, body),
         Screen::Prediction => prediction::render(frame, app, body),
         Screen::DriverDetail => driver_detail::render(frame, app, body),
+        Screen::Season => season::render(frame, app, body),
         Screen::ModelInfo => model_info::render(frame, app, body),
     }
     render_footer(frame, app, footer);
@@ -72,6 +74,7 @@ fn render_header(frame: &mut Frame, app: &App, area: Rect) {
             "2·PREDICTION",
             matches!(app.screen, Screen::Prediction | Screen::DriverDetail),
         ),
+        tab("3·SEASON", app.screen == Screen::Season),
         tab("4·MODEL", app.screen == Screen::ModelInfo),
         Span::styled(format!("  «{}»", app.season), Style::new().fg(CYAN)),
     ]);
@@ -80,9 +83,10 @@ fn render_header(frame: &mut Frame, app: &App, area: Rect) {
 
 fn render_footer(frame: &mut Frame, app: &App, area: Rect) {
     let keys = match app.screen {
-        Screen::RaceList => "↑↓ select · ENTER predict · r sync · 4 model · q quit",
+        Screen::RaceList => "↑↓ select · ENTER predict · 3 season · r sync · 4 model · q quit",
         Screen::Prediction => "↑↓ driver · e explain · ENTER detail · ESC back · q quit",
         Screen::DriverDetail => "ESC back · q quit",
+        Screen::Season => "ESC back · r sync · q quit",
         Screen::ModelInfo => "ESC back · q quit",
     };
     let status = if app.syncing {

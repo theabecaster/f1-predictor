@@ -95,15 +95,20 @@ def _upsert_constructor(conn: sqlite3.Connection, c: dict) -> None:
 
 def _upsert_race(conn: sqlite3.Connection, race: dict) -> str:
     race_id = f"{race['season']}_{race['round']}"
+    # schedule payloads carry a "Sprint" session block on sprint weekends;
+    # results payloads don't, so never overwrite an existing 1 with 0
+    has_sprint = 1 if "Sprint" in race else 0
     conn.execute(
-        """INSERT INTO races (race_id, season, round, circuit_id, race_name, race_date, race_time)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+        """INSERT INTO races (race_id, season, round, circuit_id, race_name,
+                              race_date, race_time, has_sprint)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(race_id) DO UPDATE SET
              race_name=excluded.race_name, race_date=excluded.race_date,
-             race_time=excluded.race_time""",
+             race_time=excluded.race_time,
+             has_sprint=MAX(races.has_sprint, excluded.has_sprint)""",
         (race_id, int(race["season"]), int(race["round"]),
          race["Circuit"]["circuitId"], race["raceName"],
-         race["date"], race.get("time")),
+         race["date"], race.get("time"), has_sprint),
     )
     return race_id
 

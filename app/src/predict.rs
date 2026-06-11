@@ -16,7 +16,8 @@ pub fn rank(predictor: &mut Predictor, mut drivers: Vec<DriverPrediction>) -> Re
     for (d, s) in drivers.iter_mut().zip(&scores) {
         d.score = *s;
     }
-    drivers.sort_by(|a, b| a.score.total_cmp(&b.score));
+    // driver_id tiebreak keeps ordering deterministic across Python and Rust
+    drivers.sort_by(|a, b| a.score.total_cmp(&b.score).then(a.driver_id.cmp(&b.driver_id)));
     for (i, d) in drivers.iter_mut().enumerate() {
         d.predicted_pos = i + 1;
     }

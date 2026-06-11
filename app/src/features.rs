@@ -6,9 +6,11 @@ use sha2::{Digest, Sha256};
 
 use crate::domain::{DriverPrediction, FeatureContract};
 
-pub fn load_contract(root: &Path) -> Result<FeatureContract> {
-    let raw = std::fs::read_to_string(root.join("model/features.json"))
-        .context("model/features.json missing — run the ml export first")?;
+/// Load a model contract by name: "race" or "prequali".
+pub fn load_contract(root: &Path, name: &str) -> Result<FeatureContract> {
+    let path = root.join(format!("model/{name}.features.json"));
+    let raw = std::fs::read_to_string(&path)
+        .with_context(|| format!("{} missing — run the ml export first", path.display()))?;
     Ok(serde_json::from_str(&raw)?)
 }
 

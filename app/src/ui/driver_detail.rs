@@ -32,8 +32,9 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     lines.push(Line::raw(""));
     lines.push(Line::styled("MODEL INPUTS", Style::new().fg(AMBER_DIM).add_modifier(Modifier::BOLD)));
 
-    let max_name = app.contract.features.iter().map(|f| f.name.len()).max().unwrap_or(0);
-    for (spec, val) in app.contract.features.iter().zip(&d.features) {
+    let contract = app.current_contract();
+    let max_name = contract.features.iter().map(|f| f.name.len()).max().unwrap_or(0);
+    for (spec, val) in contract.features.iter().zip(&d.features) {
         // crude phosphor bar: scale assumes most features live in 0..20
         let scaled = (val / 20.0 * 24.0).clamp(0.0, 24.0) as usize;
         lines.push(Line::from(vec![

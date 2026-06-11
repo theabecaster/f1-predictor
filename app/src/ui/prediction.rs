@@ -34,10 +34,18 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         .style(Style::new().fg(AMBER_DIM).add_modifier(Modifier::BOLD))
         .bottom_margin(1);
 
+    let grid_idx = app
+        .current_contract()
+        .features
+        .iter()
+        .position(|f| f.name == "grid_position");
     let rows: Vec<Row> = field
         .iter()
         .map(|d| {
-            let grid = d.features.first().map(|g| format!("{g:.0}")).unwrap_or_default();
+            let grid = grid_idx
+                .and_then(|i| d.features.get(i))
+                .map(|g| format!("{g:.0}"))
+                .unwrap_or_else(|| "—".into());
             let (act, delta) = match d.actual_finish {
                 Some(a) => {
                     let diff = a - d.predicted_pos as i64;

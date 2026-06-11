@@ -11,9 +11,9 @@ use tokio::time::Duration;
 use crate::app::Message;
 use crate::domain::{DriverPrediction, FeatureContract, Race};
 
-const ENDPOINTS: &[&str] = &["http://<lan-host>:11434", "http://localhost:11434"];
-/// Preference order when picking from a server's installed models.
-const PREFERRED: &[&str] = &["qwen3.5:9b-q8_0", "qwen3:14b", "qwen2.5:7b", "llama3.2:3b", "llama3.2"];
+const ENDPOINTS: &[&str] = &["http://localhost:11434"];
+/// Preference order when picking from the server's installed models.
+const PREFERRED: &[&str] = &["qwen3.5:27b-mlx", "qwen3.5", "gemma4", "llama3.2"];
 
 pub struct Endpoint {
     pub url: String,
@@ -52,7 +52,7 @@ pub async fn discover() -> Result<Endpoint> {
             .unwrap_or_else(|| installed[0].clone());
         return Ok(Endpoint { url, model });
     }
-    Err(anyhow!("no Ollama server reachable (tried env, LAN host, localhost)"))
+    Err(anyhow!("no local Ollama reachable — start it with `ollama serve`"))
 }
 
 fn build_prompt(
@@ -65,19 +65,30 @@ fn build_prompt(
     for (spec, val) in contract.features.iter().zip(&driver.features) {
         inputs.push_str(&format!("{}: {:.2} | ", spec.name, val));
     }
+    let grid_idx = contract.features.iter().position(|f| f.name == "grid_position");
     let context: Vec<String> = field
         .iter()
         .take(3)
-        .map(|d| format!("predicted P{} {} (grid {:.0})", d.predicted_pos, d.full_name, d.features.first().copied().unwrap_or(0.0)))
+        .map(|d| match grid_idx.and_then(|i| d.features.get(i)) {
+            Some(g) => format!("predicted P{} {} (grid {:.0})", d.predicted_pos, d.full_name, g),
+            None => format!("predicted P{} {}", d.predicted_pos, d.full_name),
+        })
         .collect();
+    let mode = if grid_idx.is_some() {
+        "post-qualifying"
+    } else {
+        "PRE-qualifying (grid not yet known; prediction is from form/strength only)"
+    };
     format!(
-        "Race: {} {} (round {}). Model predicts {} to finish P{} (raw score {:.2}, lower = better).\n\
+        "Race: {} {} (round {}). This is a {} forecast. Model predicts {} to finish P{} \
+         (raw score {:.2}, lower = better).\n\
          Model inputs for this driver: {}\n\
          Field context: {}.\n\
          Why is {} predicted P{}? Answer in 3-4 sentences.",
         race.season,
         race.race_name,
         race.round,
+        mode,
         driver.full_name,
         driver.predicted_pos,
         driver.score,

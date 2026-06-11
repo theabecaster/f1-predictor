@@ -35,6 +35,11 @@ pub fn open(root: &Path) -> Result<Connection> {
     let conn = Connection::open(&db_path)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.execute_batch(&std::fs::read_to_string(root.join("shared/schema.sql"))?)?;
+    // additive migration for DBs created before has_sprint existed
+    let _ = conn.execute(
+        "ALTER TABLE races ADD COLUMN has_sprint INTEGER NOT NULL DEFAULT 0",
+        [],
+    );
     Ok(conn)
 }
 
@@ -42,7 +47,8 @@ pub fn season_races(conn: &Connection, season: i64) -> Result<Vec<Race>> {
     let mut stmt = conn.prepare(
         "SELECT r.race_id, r.season, r.round, r.race_name, r.circuit_id, r.race_date,
                 EXISTS(SELECT 1 FROM results res WHERE res.race_id = r.race_id),
-                EXISTS(SELECT 1 FROM qualifying q WHERE q.race_id = r.race_id)
+                EXISTS(SELECT 1 FROM qualifying q WHERE q.race_id = r.race_id),
+                r.has_sprint
          FROM races r WHERE r.season = ?1 ORDER BY r.round",
     )?;
     let races = stmt
@@ -56,6 +62,7 @@ pub fn season_races(conn: &Connection, season: i64) -> Result<Vec<Race>> {
                 race_date: row.get(5)?,
                 has_results: row.get(6)?,
                 has_qualifying: row.get(7)?,
+                has_sprint: row.get::<_, i64>(8)? != 0,
             })
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
