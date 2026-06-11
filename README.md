@@ -28,7 +28,7 @@ app just falls back to the normal prediction view.
 ## Quick start
 
 ```sh
-git clone https://github.com/<you>/f1-predictor && cd f1-predictor
+git clone https://github.com/theabecaster/f1-predictor && cd f1-predictor
 make setup     # installs rust + uv + libomp if missing, syncs python deps
 make data      # downloads 2014-present history from the Jolpica API (~5 min)
 make run       # launches the TUI (trained models ship with the repo)
