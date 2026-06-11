@@ -65,6 +65,70 @@ def rank_residual_sigma(df: pd.DataFrame, score_col: str) -> float:
     return float(np.std(residuals))
 
 
+def noise_decomposition(df: pd.DataFrame, score_col: str) -> dict:
+    """Split rank residuals into Monte Carlo noise components:
+
+    sigma_race — within driver-season scatter, independent per race
+    tau        — between-driver rating error, CORRELATED across a season
+                 (variance of driver-season mean residuals, corrected for
+                 the sampling noise sigma_race^2 / n)
+    sigma_drift — per-round random-walk step for in-season form evolution,
+                 from the split-half (2nd half minus 1st half mean residual)
+                 variance after removing its sampling component
+
+    Correlated error is what keeps title probabilities honest: an
+    independent-only model lets per-race errors wash out over a season.
+    """
+    rows = []
+    for (season, rnd), g in df.groupby(["season", "round"]):
+        if len(g) < 5:
+            continue
+        g = g.copy()
+        pred_rank = g[score_col].rank(method="first")
+        res = pred_rank - g["actual_finish"]
+        for d, r in zip(g["driver_id"], res):
+            rows.append((d, season, rnd, r))
+    rdf = pd.DataFrame(rows, columns=["driver", "season", "round", "res"])
+
+    grp = rdf.groupby(["driver", "season"])["res"]
+    counts = grp.count()
+    valid = counts[counts >= 6].index
+    within_var = float(grp.var().loc[valid].mean())
+    sigma_race = float(np.sqrt(within_var))
+
+    means = grp.mean().loc[valid]
+    n_bar = float(counts.loc[valid].mean())
+    tau = float(np.sqrt(max(0.0, means.var() - within_var / n_bar)))
+
+    # split-half drift estimate
+    diffs, samplings, season_lens = [], [], []
+    for (driver, season), g in rdf.groupby(["driver", "season"]):
+        if len(g) < 10:
+            continue
+        g = g.sort_values("round")
+        half = len(g) // 2
+        h1, h2 = g["res"].iloc[:half], g["res"].iloc[half:]
+        diffs.append(h2.mean() - h1.mean())
+        samplings.append(within_var * (1 / len(h1) + 1 / len(h2)))
+        season_lens.append(len(g))
+    if diffs:
+        var_d = float(np.var(diffs))
+        mean_sampling = float(np.mean(samplings))
+        mean_len = float(np.mean(season_lens))
+        # a random walk separates the two half-means by ~R/2 steps
+        drift2 = max(0.0, (var_d - mean_sampling) / (mean_len / 2))
+        sigma_drift = float(np.sqrt(drift2))
+    else:
+        sigma_drift = 0.0
+
+    return {
+        "sigma_race": round(sigma_race, 3),
+        "tau": round(tau, 3),
+        "sigma_drift": round(sigma_drift, 3),
+        "driver_seasons": int(len(valid)),
+    }
+
+
 def main() -> None:
     df = pd.read_parquet(ARTIFACTS_DIR / "features.parquet")
     test = df[df["season"] >= TEST_FROM].copy()
@@ -83,6 +147,7 @@ def main() -> None:
         out[name]["rank_residual_sigma"] = round(
             rank_residual_sigma(test, f"score_{name}"), 3
         )
+        out[name]["noise"] = noise_decomposition(test, f"score_{name}")
 
     out["grid_baseline"] = race_metrics(test, "grid_position")
 

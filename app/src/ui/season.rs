@@ -63,8 +63,8 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     )
     .header(header)
     .block(panel(format!(
-        "WDC ── {} LEFT ({} SPRINTS) ── {} SIMS ── σ {:.1}",
-        fc.races_left, fc.sprints_left, fc.n_sims, fc.sigma
+        "WDC ── {} LEFT ({} SPRINTS) ── {} SIMS ── σr {:.1} τ {:.1}",
+        fc.races_left, fc.sprints_left, fc.n_sims, fc.noise.sigma_race, fc.noise.tau
     )))
     .style(base());
     frame.render_widget(wdc, left);

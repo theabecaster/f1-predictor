@@ -45,9 +45,16 @@ purely decorative — predictions never depend on it.
     a model fed placeholder grids
 - **Championship forecasts** (`3` key) — Monte Carlo simulation of the rest of
   the season (10,000 runs): WDC and WCC title probabilities, top-3 odds, and
-  projected final points. Noise is calibrated from the model's measured
-  rank-residual σ; DNFs injected from each driver's 2-season retirement rate;
-  2026 points rules (sprint weekends included, countback tiebreaks).
+  projected final points. The pre-quali model is re-run for **every remaining
+  round**, so circuit history varies driver strength track by track. Noise is
+  hierarchical, calibrated from held-out residuals: a per-driver rating error
+  τ drawn once per simulation (correlated across the season — this is what
+  keeps title odds honest instead of inflating leaders to ~100%), an
+  independent per-race σ, and a per-round form random-walk term (mechanism in
+  place; current calibration finds ≈0 residual drift because rolling-form
+  features already absorb car development). DNFs injected from each driver's
+  2-season retirement rate; 2026 points rules (sprint weekends included,
+  countback tiebreaks).
 - **Driver detail** — the exact feature vector behind any prediction.
 - **LLM analyst** (`e` key) — a local model explains a prediction using only
   the feature values it was given; it is instructed not to invent facts.

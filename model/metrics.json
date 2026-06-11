@@ -10,7 +10,13 @@
     "top5_overlap": 0.7733,
     "winner_hit_rate": 0.6,
     "podium_exact": 0.2333,
-    "rank_residual_sigma": 4.999
+    "rank_residual_sigma": 4.999,
+    "noise": {
+      "sigma_race": 5.028,
+      "tau": 2.159,
+      "sigma_drift": 0.0,
+      "driver_seasons": 43
+    }
   },
   "prequali": {
     "races": 30,
@@ -20,7 +26,13 @@
     "top5_overlap": 0.66,
     "winner_hit_rate": 0.3333,
     "podium_exact": 0.0333,
-    "rank_residual_sigma": 5.715
+    "rank_residual_sigma": 5.715,
+    "noise": {
+      "sigma_race": 5.542,
+      "tau": 2.335,
+      "sigma_drift": 0.0,
+      "driver_seasons": 43
+    }
   },
   "grid_baseline": {
     "races": 30,

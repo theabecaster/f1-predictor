@@ -86,15 +86,31 @@ fn run_forecast(root: &PathBuf) -> Result<championship::SeasonForecast> {
 
     let remaining = championship::remaining_races(&conn, season)?;
     anyhow::ensure!(!remaining.is_empty(), "season {season} is complete");
-    let next_round = remaining[0].0;
 
-    // latent strength per driver = pre-quali model score at the next round
+    // Per-race latent strengths: run the pre-quali model for EVERY remaining
+    // round so circuit-specific features (track history) vary track by track.
     let (predictor, contract) = models.for_race(false);
-    let drivers = features::compute(&conn, root, contract, season, next_round)?;
-    anyhow::ensure!(!drivers.is_empty(), "no entry list for round {next_round}");
-    let ranked = predict::rank(predictor, drivers)?;
-    let strengths: HashMap<String, f32> =
-        ranked.iter().map(|d| (d.driver_id.clone(), d.score)).collect();
+    let mut strengths: HashMap<String, Vec<f32>> = HashMap::new();
+    for (idx, &(round, _)) in remaining.iter().enumerate() {
+        let drivers = features::compute(&conn, root, contract, season, round)?;
+        anyhow::ensure!(!drivers.is_empty(), "no entry list for round {round}");
+        let ranked = predict::rank(predictor, drivers)?;
+        for d in &ranked {
+            let v = strengths.entry(d.driver_id.clone()).or_default();
+            // pad if a driver was absent from earlier rounds' entry lists
+            while v.len() < idx {
+                v.push(d.score);
+            }
+            v.push(d.score);
+        }
+    }
+    // pad trailing gaps with the driver's last known score
+    for v in strengths.values_mut() {
+        while v.len() < remaining.len() {
+            let last = v.last().copied().unwrap_or(11.0);
+            v.push(last);
+        }
+    }
 
     let sim_drivers = championship::load_sim_drivers(&conn, season, &strengths)?;
     anyhow::ensure!(!sim_drivers.is_empty(), "no drivers with current-season results");
@@ -106,14 +122,21 @@ fn run_forecast(root: &PathBuf) -> Result<championship::SeasonForecast> {
         |row| row.get::<_, i64>(0),
     )? as usize;
 
-    // sigma: pre-quali rank residual std from metrics.json (fallback 4.0)
-    let sigma = std::fs::read_to_string(root.join("model/metrics.json"))
+    // hierarchical noise components calibrated by ml/evaluate.py
+    let metrics = std::fs::read_to_string(root.join("model/metrics.json"))
         .ok()
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
-        .and_then(|m| m["prequali"]["rank_residual_sigma"].as_f64())
-        .unwrap_or(4.0);
+        .unwrap_or_default();
+    let pick = |key: &str, fallback: f64| -> f64 {
+        metrics["prequali"]["noise"][key].as_f64().unwrap_or(fallback)
+    };
+    let noise = championship::NoiseParams {
+        sigma_race: pick("sigma_race", 5.0),
+        tau: pick("tau", 2.0),
+        sigma_drift: pick("sigma_drift", 0.0),
+    };
 
-    Ok(championship::simulate(season, races_done, &sim_drivers, &remaining, sigma))
+    Ok(championship::simulate(season, races_done, &sim_drivers, &remaining, noise))
 }
 
 fn cli_predict(season: i64, round: i64) -> Result<()> {
@@ -162,8 +185,9 @@ fn cli_season() -> Result<()> {
     let root = db::find_root(None)?;
     let fc = run_forecast(&root).context("season forecast")?;
     println!(
-        "{} — {} done / {} left ({} sprints), {} sims, σ {:.1}\n",
-        fc.season, fc.races_done, fc.races_left, fc.sprints_left, fc.n_sims, fc.sigma
+        "{} — {} done / {} left ({} sprints), {} sims, σ_race {:.1} τ {:.1} drift {:.2}\n",
+        fc.season, fc.races_done, fc.races_left, fc.sprints_left, fc.n_sims,
+        fc.noise.sigma_race, fc.noise.tau, fc.noise.sigma_drift
     );
     println!("{:<4}{:<26}{:<16}{:>6}{:>7}{:>8}{:>8}", "#", "driver", "team", "pts", "proj", "title", "top3");
     for (i, d) in fc.drivers.iter().enumerate().take(12) {

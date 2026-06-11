@@ -1,11 +1,16 @@
 //! Monte Carlo season simulation -> WDC / WCC probabilities.
 //!
 //! Methodology (standard across F1 forecast sites, see README):
-//! - Each driver gets a latent strength = pre-quali model score computed
-//!   from current form (lower = faster).
-//! - For every remaining race we draw score + N(0, sigma) per driver and
-//!   rank; sigma is the model's historical rank-residual std (metrics.json),
-//!   so the spread of simulated outcomes matches observed model error.
+//! - Each driver gets a PER-RACE latent strength: the pre-quali model is
+//!   run for every remaining round, so circuit history (track_avg_finish)
+//!   varies the strength track by track.
+//! - Hierarchical noise calibrated from held-out residuals (metrics.json):
+//!     bias  ~ N(0, tau)         drawn once per simulation per driver —
+//!                               correlated rating error that does NOT wash
+//!                               out over a season (keeps title odds honest)
+//!     walk  += N(0, sigma_drift) per round — in-season form random walk
+//!                               (mechanism active; current calibration 0.0)
+//!     race  ~ N(0, sigma_race)  fresh every race — ordinary race chaos
 //! - DNFs injected per driver from their last-2-season retirement rate
 //!   (clamped 2%..25%); a DNF scores no points that race.
 //! - 2026 points: race 25-18-15-12-10-8-6-4-2-1, sprint 8..1 on sprint
@@ -30,11 +35,23 @@ pub struct SimDriver {
     pub full_name: String,
     pub constructor_id: String,
     pub constructor_name: String,
-    pub strength: f32,
+    /// model score per remaining race (same order/length as `remaining`)
+    pub strengths: Vec<f32>,
     pub dnf_rate: f64,
     pub current_points: f64,
     /// countback snapshot from completed races: [wins, p2s, p3s]
     pub countback: [u32; 3],
+}
+
+/// Noise components calibrated by ml/evaluate.py (model/metrics.json).
+#[derive(Debug, Clone, Copy)]
+pub struct NoiseParams {
+    /// independent per-race scatter
+    pub sigma_race: f64,
+    /// per-driver rating error, drawn once per simulation
+    pub tau: f64,
+    /// per-round random-walk step (in-season form evolution)
+    pub sigma_drift: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -63,17 +80,18 @@ pub struct SeasonForecast {
     pub races_done: usize,
     pub races_left: usize,
     pub sprints_left: usize,
-    pub sigma: f64,
+    pub noise: NoiseParams,
     pub n_sims: usize,
     pub drivers: Vec<DriverForecast>,
     pub constructors: Vec<ConstructorForecast>,
 }
 
 /// Current-season standing + countback + DNF rate per driver.
+/// `strengths` maps driver_id -> per-remaining-race model scores.
 pub fn load_sim_drivers(
     conn: &Connection,
     season: i64,
-    strengths: &HashMap<String, f32>,
+    strengths: &HashMap<String, Vec<f32>>,
 ) -> Result<Vec<SimDriver>> {
     let mut stmt = conn.prepare(
         "WITH season_pts AS (
@@ -119,14 +137,14 @@ pub fn load_sim_drivers(
     let mut rows = stmt.query([season])?;
     while let Some(row) = rows.next()? {
         let driver_id: String = row.get(0)?;
-        let Some(&strength) = strengths.get(&driver_id) else { continue };
+        let Some(strength_vec) = strengths.get(&driver_id) else { continue };
         out.push(SimDriver {
             driver_id,
             code: row.get(1)?,
             full_name: row.get(2)?,
             constructor_id: row.get(3)?,
             constructor_name: row.get(4)?,
-            strength,
+            strengths: strength_vec.clone(),
             dnf_rate: row.get::<_, f64>(9)?.clamp(0.02, 0.25),
             current_points: row.get(5)?,
             countback: [row.get(6)?, row.get(7)?, row.get(8)?],
@@ -154,11 +172,14 @@ pub fn simulate(
     races_done: usize,
     drivers: &[SimDriver],
     remaining: &[(i64, bool)],
-    sigma: f64,
+    noise: NoiseParams,
 ) -> SeasonForecast {
     let n = drivers.len();
     let mut rng = SmallRng::seed_from_u64(0xF1F1_F1F1);
-    let noise = Normal::new(0.0, sigma.max(0.5)).unwrap();
+    let race_noise = Normal::new(0.0, noise.sigma_race.max(0.5)).unwrap();
+    let bias_noise = Normal::new(0.0, noise.tau.max(1e-6)).unwrap();
+    let drift_noise = Normal::new(0.0, noise.sigma_drift.max(1e-9)).unwrap();
+    let has_drift = noise.sigma_drift > 0.0;
 
     let mut title_wins = vec![0u32; n];
     let mut top3 = vec![0u32; n];
@@ -171,17 +192,36 @@ pub fn simulate(
     let mut cb = vec![[0u32; 3]; n];
     let mut order: Vec<usize> = (0..n).collect();
     let mut noisy = vec![0f64; n];
+    let mut bias = vec![0f64; n];
+    let mut walk = vec![0f64; n];
 
     for _ in 0..N_SIMS {
         for i in 0..n {
             pts[i] = drivers[i].current_points;
             cb[i] = drivers[i].countback;
+            // correlated rating error: one draw per driver per simulation
+            bias[i] = if noise.tau > 0.0 { bias_noise.sample(&mut rng) } else { 0.0 };
+            walk[i] = 0.0;
         }
 
-        for &(_, has_sprint) in remaining {
+        for (race_idx, &(_, has_sprint)) in remaining.iter().enumerate() {
+            // in-season form evolution: random-walk step per round
+            if has_drift {
+                for w in walk.iter_mut() {
+                    *w += drift_noise.sample(&mut rng);
+                }
+            }
+            let base = |i: usize, d: &SimDriver| {
+                d.strengths.get(race_idx).copied().unwrap_or_else(|| {
+                    d.strengths.last().copied().unwrap_or(11.0)
+                }) as f64
+                    + bias[i]
+                    + walk[i]
+            };
+
             if has_sprint {
                 for (i, d) in drivers.iter().enumerate() {
-                    noisy[i] = d.strength as f64 + noise.sample(&mut rng);
+                    noisy[i] = base(i, d) + race_noise.sample(&mut rng);
                 }
                 order.sort_by(|&a, &b| noisy[a].total_cmp(&noisy[b]));
                 let mut pos = 0;
@@ -197,7 +237,7 @@ pub fn simulate(
             }
 
             for (i, d) in drivers.iter().enumerate() {
-                noisy[i] = d.strength as f64 + noise.sample(&mut rng);
+                noisy[i] = base(i, d) + race_noise.sample(&mut rng);
             }
             order.sort_by(|&a, &b| noisy[a].total_cmp(&noisy[b]));
             let mut pos = 0;
@@ -288,7 +328,7 @@ pub fn simulate(
         races_done,
         races_left: remaining.len(),
         sprints_left: remaining.iter().filter(|(_, s)| *s).count(),
-        sigma,
+        noise,
         n_sims: N_SIMS,
         drivers: driver_fc,
         constructors: team_fc,
