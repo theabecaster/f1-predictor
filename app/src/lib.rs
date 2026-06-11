@@ -1,5 +1,10 @@
+pub mod app;
 pub mod db;
 pub mod domain;
+pub mod event;
 pub mod features;
+pub mod llm;
 pub mod model;
 pub mod predict;
+pub mod sync;
+pub mod ui;
