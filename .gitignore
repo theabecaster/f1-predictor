@@ -1,0 +1,8 @@
+data/
+target/
+.venv/
+__pycache__/
+*.parquet
+ml/artifacts/
+ml/notebooks/
+.DS_Store

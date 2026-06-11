@@ -1,0 +1,28 @@
+{
+  "model_version": "2026-06-11",
+  "input_name": "input",
+  "features": [
+    {
+      "name": "grid_position",
+      "dtype": "float32",
+      "fill_missing": 11.0
+    },
+    {
+      "name": "avg_finish_last5",
+      "dtype": "float32",
+      "fill_missing": 11.0
+    },
+    {
+      "name": "constructor_points_share",
+      "dtype": "float32",
+      "fill_missing": 0.05
+    },
+    {
+      "name": "championship_position",
+      "dtype": "float32",
+      "fill_missing": 11.0
+    }
+  ],
+  "features_sql_sha256": "944180f9fdfb0a272c7052cf026975607c9551aa3feeb01b8ab07e6af1af6158",
+  "target": "finish_position_regression"
+}

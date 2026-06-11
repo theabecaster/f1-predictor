@@ -1,0 +1,23 @@
+{
+  "trained": "2026-06-11",
+  "test_from_season": 2025,
+  "features_sql_sha256": "944180f9fdfb0a272c7052cf026975607c9551aa3feeb01b8ab07e6af1af6158",
+  "model": {
+    "races": 30,
+    "spearman_mean": 0.6469,
+    "spearman_std": 0.2003,
+    "top3_overlap": 0.7444,
+    "top5_overlap": 0.78,
+    "winner_hit_rate": 0.4667,
+    "podium_exact": 0.3333
+  },
+  "grid_baseline": {
+    "races": 30,
+    "spearman_mean": 0.6351,
+    "spearman_std": 0.208,
+    "top3_overlap": 0.7222,
+    "top5_overlap": 0.78,
+    "winner_hit_rate": 0.7,
+    "podium_exact": 0.3
+  }
+}
