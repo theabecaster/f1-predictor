@@ -10,10 +10,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app
+      - name: cargo fmt
+        run: cargo fmt --check --manifest-path app/Cargo.toml
+      - name: cargo clippy
+        run: cargo clippy --all-targets --manifest-path app/Cargo.toml -- -D warnings
       - name: cargo build
         run: cargo build --release --manifest-path app/Cargo.toml
-      # the golden-race test needs data/f1.db, which is not in the repo;
-      # build-only in CI, run `make test` locally after `make data`
+      # unit tests (lib) are db-free; the integration tests under app/tests
+      # need data/f1.db, which is not in the repo — run `make test` locally
+      # after `make data`
+      - name: cargo test (lib)
+        run: cargo test --lib --manifest-path app/Cargo.toml

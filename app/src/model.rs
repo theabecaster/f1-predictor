@@ -24,9 +24,7 @@ impl Predictor {
     /// Lower score = predicted better finish (model regresses finish position).
     pub fn predict(&mut self, x: Array2<f32>) -> Result<Vec<f32>> {
         let tensor = TensorRef::from_array_view(x.view())?;
-        let outputs = self
-            .session
-            .run(ort::inputs![self.input_name.as_str() => tensor])?;
+        let outputs = self.session.run(ort::inputs![self.input_name.as_str() => tensor])?;
         let arr = outputs[0].try_extract_array::<f32>()?;
         Ok(arr.iter().copied().collect())
     }

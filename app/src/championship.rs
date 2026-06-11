@@ -5,14 +5,19 @@
 //!   run for every remaining round, so circuit history (track_avg_finish)
 //!   varies the strength track by track.
 //! - Hierarchical noise calibrated from held-out residuals (metrics.json):
-//!     bias  ~ N(0, tau)         drawn once per simulation per driver —
-//!                               correlated rating error that does NOT wash
-//!                               out over a season (keeps title odds honest)
-//!     walk  += N(0, sigma_drift) per round — in-season form random walk
-//!                               (mechanism active; current calibration 0.0)
-//!     race  ~ N(0, sigma_race)  fresh every race — ordinary race chaos
-//! - DNFs injected per driver from their last-2-season retirement rate
-//!   (clamped 2%..25%); a DNF scores no points that race.
+//!   - `bias ~ N(0, tau)` — drawn once per simulation per driver: correlated
+//!     rating error that does NOT wash out over a season (keeps title odds
+//!     honest)
+//!   - `walk += N(0, sigma_drift)` per round — in-season form random walk
+//!     (mechanism active; current calibration 0.0)
+//!   - `race ~ N(0, sigma_race)` — fresh every race: ordinary race chaos
+//! - DNFs injected per driver: 50/50 blend of the constructor's
+//!   current-season rate (reliability lives in the car — 2026 reg-change
+//!   attrition is team-specific) and the driver's 3-season rate scaled by
+//!   the field's current-vs-trailing attrition ratio (shrunk over the
+//!   first ~6 rounds), clamped 2%..40%; a DNF scores no points that race.
+//!   sigma_race/tau are calibrated on FINISHERS ONLY in evaluate.py, so
+//!   DNF chaos enters the sim exactly once (via this injection).
 //! - 2026 points: race 25-18-15-12-10-8-6-4-2-1, sprint 8..1 on sprint
 //!   weekends (races.has_sprint), no fastest-lap point.
 //! - Tie-break: countback (wins, then P2s, then P3s).
@@ -108,11 +113,31 @@ pub fn load_sim_drivers(
             FROM sprint_results sp JOIN races r ON r.race_id = sp.race_id
             WHERE r.season = ?1 GROUP BY sp.driver_id
         ),
-        dnf AS (
+        dnf_drv AS (
             SELECT res.driver_id,
                    AVG(CASE WHEN res.position IS NULL THEN 1.0 ELSE 0.0 END) AS rate
             FROM results res JOIN races r ON r.race_id = res.race_id
             WHERE r.season >= ?1 - 2 GROUP BY res.driver_id
+        ),
+        dnf_cons AS (
+            SELECT res.constructor_id,
+                   AVG(CASE WHEN res.position IS NULL THEN 1.0 ELSE 0.0 END) AS rate,
+                   COUNT(*) AS n
+            FROM results res JOIN races r ON r.race_id = res.race_id
+            WHERE r.season = ?1 GROUP BY res.constructor_id
+        ),
+        era AS (
+            -- field attrition: current season-to-date vs trailing 2 seasons,
+            -- shrunk toward 1.0 over the first ~6 rounds of the season
+            SELECT
+              (SELECT COUNT(DISTINCT r.round) FROM results res
+               JOIN races r ON r.race_id = res.race_id WHERE r.season = ?1) AS n_rounds,
+              (SELECT AVG(CASE WHEN res.position IS NULL THEN 1.0 ELSE 0.0 END)
+               FROM results res JOIN races r ON r.race_id = res.race_id
+               WHERE r.season = ?1) AS cur_rate,
+              (SELECT AVG(CASE WHEN res.position IS NULL THEN 1.0 ELSE 0.0 END)
+               FROM results res JOIN races r ON r.race_id = res.race_id
+               WHERE r.season BETWEEN ?1 - 2 AND ?1 - 1) AS base_rate
         ),
         latest_team AS (
             SELECT res.driver_id, res.constructor_id,
@@ -124,13 +149,17 @@ pub fn load_sim_drivers(
                lt.constructor_id, c.name,
                COALESCE(sp2.pts, 0) + COALESCE(spr.pts, 0),
                COALESCE(sp2.wins, 0), COALESCE(sp2.p2, 0), COALESCE(sp2.p3, 0),
-               COALESCE(dnf.rate, 0.1)
+               COALESCE(dnf_drv.rate, 0.1),
+               dnf_cons.rate, COALESCE(dnf_cons.n, 0),
+               era.n_rounds, era.cur_rate, era.base_rate
         FROM latest_team lt
         JOIN drivers d ON d.driver_id = lt.driver_id
         JOIN constructors c ON c.constructor_id = lt.constructor_id
+        CROSS JOIN era
         LEFT JOIN season_pts sp2 ON sp2.driver_id = lt.driver_id
         LEFT JOIN sprint_pts spr ON spr.driver_id = lt.driver_id
-        LEFT JOIN dnf ON dnf.driver_id = lt.driver_id
+        LEFT JOIN dnf_drv ON dnf_drv.driver_id = lt.driver_id
+        LEFT JOIN dnf_cons ON dnf_cons.constructor_id = lt.constructor_id
         WHERE lt.rn = 1",
     )?;
     let mut out = Vec::new();
@@ -138,6 +167,31 @@ pub fn load_sim_drivers(
     while let Some(row) = rows.next()? {
         let driver_id: String = row.get(0)?;
         let Some(strength_vec) = strengths.get(&driver_id) else { continue };
+
+        let drv_rate: f64 = row.get(9)?;
+        let cons_rate: Option<f64> = row.get(10)?;
+        let cons_n: i64 = row.get(11)?;
+        let n_rounds: i64 = row.get(12)?;
+        let cur_rate: Option<f64> = row.get(13)?;
+        let base_rate: Option<f64> = row.get(14)?;
+
+        // era scale: how much more attrition this season runs vs the
+        // trailing baseline, shrunk toward 1.0 early in the season (k=6)
+        let era_scale = match (cur_rate, base_rate) {
+            (Some(cur), Some(base)) if base > 0.0 && n_rounds > 0 => {
+                let n = n_rounds as f64;
+                ((cur * n + base * 6.0) / (n + 6.0)) / base
+            }
+            _ => 1.0,
+        };
+        let drv_scaled = drv_rate * era_scale;
+        // reliability lives in the car: blend with the constructor's
+        // current-season rate once it has a usable sample (>= 4 entries)
+        let dnf_rate = match cons_rate {
+            Some(c) if cons_n >= 4 => 0.5 * c + 0.5 * drv_scaled,
+            _ => drv_scaled,
+        };
+
         out.push(SimDriver {
             driver_id,
             code: row.get(1)?,
@@ -145,7 +199,7 @@ pub fn load_sim_drivers(
             constructor_id: row.get(3)?,
             constructor_name: row.get(4)?,
             strengths: strength_vec.clone(),
-            dnf_rate: row.get::<_, f64>(9)?.clamp(0.02, 0.25),
+            dnf_rate: dnf_rate.clamp(0.02, 0.40),
             current_points: row.get(5)?,
             countback: [row.get(6)?, row.get(7)?, row.get(8)?],
         });
@@ -212,9 +266,11 @@ pub fn simulate(
                 }
             }
             let base = |i: usize, d: &SimDriver| {
-                d.strengths.get(race_idx).copied().unwrap_or_else(|| {
-                    d.strengths.last().copied().unwrap_or(11.0)
-                }) as f64
+                d.strengths
+                    .get(race_idx)
+                    .copied()
+                    .unwrap_or_else(|| d.strengths.last().copied().unwrap_or(11.0))
+                    as f64
                     + bias[i]
                     + walk[i]
             };
@@ -275,10 +331,8 @@ pub fn simulate(
         for (i, d) in drivers.iter().enumerate() {
             *team_pts.entry(d.constructor_id.as_str()).or_default() += pts[i];
         }
-        if let Some((champ, _)) = team_pts
-            .iter()
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .map(|(k, v)| (*k, *v))
+        if let Some((champ, _)) =
+            team_pts.iter().max_by(|a, b| a.1.total_cmp(b.1)).map(|(k, v)| (*k, *v))
         {
             *team_title.entry(champ).or_default() += 1;
         }
@@ -316,8 +370,7 @@ pub fn simulate(
                 .filter(|x| x.constructor_id == *team_id)
                 .map(|x| x.current_points)
                 .sum(),
-            projected_points: team_points_sum.get(team_id).copied().unwrap_or(0.0)
-                / N_SIMS as f64,
+            projected_points: team_points_sum.get(team_id).copied().unwrap_or(0.0) / N_SIMS as f64,
             p_title: team_title.get(team_id).copied().unwrap_or(0) as f64 / N_SIMS as f64,
         })
         .collect();

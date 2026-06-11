@@ -16,7 +16,15 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         .races
         .iter()
         .map(|r| {
-            let (status, style) = if r.has_results {
+            let live = app.live_for(r).filter(|_| !r.has_results);
+            let (status, style) = if let Some(ls) = live {
+                let label = if ls.is_quali() {
+                    "⏺ QUALI LIVE — PRESS ENTER"
+                } else {
+                    "⏺ LIVE — PRESS ENTER"
+                };
+                (label, Style::new().fg(GREEN).add_modifier(Modifier::BOLD))
+            } else if r.has_results {
                 ("■ DONE", Style::new().fg(AMBER_DIM))
             } else if r.has_qualifying {
                 ("▶ QUALI IN — PREDICT NOW", Style::new().fg(GREEN).add_modifier(Modifier::BOLD))
@@ -44,7 +52,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     .header(header)
     .row_highlight_style(Style::new().fg(BG).bg(AMBER).add_modifier(Modifier::BOLD))
     .highlight_symbol("▶ ")
-    .block(panel(&format!("SEASON {} ── {} ROUNDS", app.season, app.races.len())))
+    .block(panel(format!("SEASON {} ── {} ROUNDS", app.season, app.races.len())))
     .style(base());
 
     let mut state = TableState::default().with_selected(Some(app.selected_race));

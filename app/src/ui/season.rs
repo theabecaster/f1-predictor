@@ -14,7 +14,8 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         } else {
             "press 3 to run the season simulation"
         };
-        frame.render_widget(Paragraph::new(msg).style(base()).block(panel("SEASON FORECAST")), area);
+        frame
+            .render_widget(Paragraph::new(msg).style(base()).block(panel("SEASON FORECAST")), area);
         return;
     };
 

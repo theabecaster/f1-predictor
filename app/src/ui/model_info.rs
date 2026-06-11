@@ -40,37 +40,38 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         ]));
     }
     lines.push(Line::raw(""));
-    lines.push(Line::styled("TEST METRICS (2025+)", Style::new().fg(AMBER_DIM).add_modifier(Modifier::BOLD)));
+    lines.push(Line::styled(
+        "TEST METRICS (2025+)",
+        Style::new().fg(AMBER_DIM).add_modifier(Modifier::BOLD),
+    ));
 
-    if let Ok(raw) = std::fs::read_to_string(app.root.join("model/metrics.json")) {
-        if let Ok(m) = serde_json::from_str::<serde_json::Value>(&raw) {
-            lines.push(Line::styled(
-                format!("  {:<14}{:>8}{:>10}{:>11}", "", "race", "prequali", "grid base"),
-                Style::new().fg(AMBER_DIM),
-            ));
-            for (label, key) in [
-                ("spearman", "spearman_mean"),
-                ("top-3 overlap", "top3_overlap"),
-                ("top-5 overlap", "top5_overlap"),
-                ("winner hit", "winner_hit_rate"),
-                ("podium exact", "podium_exact"),
-            ] {
-                let race_v = m["race"][key].as_f64().unwrap_or(f64::NAN);
-                let pre_v = m["prequali"][key].as_f64().unwrap_or(f64::NAN);
-                let base_v = m["grid_baseline"][key].as_f64().unwrap_or(f64::NAN);
-                let style = if race_v >= base_v { Style::new().fg(GREEN) } else { Style::new().fg(CYAN) };
-                lines.push(Line::from(vec![
-                    Span::styled(format!("  {label:<14}"), Style::new().fg(AMBER_DIM)),
-                    Span::styled(format!("{race_v:>8.3}"), style),
-                    Span::styled(format!("{pre_v:>10.3}"), Style::new().fg(AMBER)),
-                    Span::styled(format!("{base_v:>11.3}"), Style::new().fg(AMBER_DIM)),
-                ]));
-            }
+    if let Ok(raw) = std::fs::read_to_string(app.root.join("model/metrics.json"))
+        && let Ok(m) = serde_json::from_str::<serde_json::Value>(&raw)
+    {
+        lines.push(Line::styled(
+            format!("  {:<14}{:>8}{:>10}{:>11}", "", "race", "prequali", "grid base"),
+            Style::new().fg(AMBER_DIM),
+        ));
+        for (label, key) in [
+            ("spearman", "spearman_mean"),
+            ("top-3 overlap", "top3_overlap"),
+            ("top-5 overlap", "top5_overlap"),
+            ("winner hit", "winner_hit_rate"),
+            ("podium exact", "podium_exact"),
+        ] {
+            let race_v = m["race"][key].as_f64().unwrap_or(f64::NAN);
+            let pre_v = m["prequali"][key].as_f64().unwrap_or(f64::NAN);
+            let base_v = m["grid_baseline"][key].as_f64().unwrap_or(f64::NAN);
+            let style =
+                if race_v >= base_v { Style::new().fg(GREEN) } else { Style::new().fg(CYAN) };
+            lines.push(Line::from(vec![
+                Span::styled(format!("  {label:<14}"), Style::new().fg(AMBER_DIM)),
+                Span::styled(format!("{race_v:>8.3}"), style),
+                Span::styled(format!("{pre_v:>10.3}"), Style::new().fg(AMBER)),
+                Span::styled(format!("{base_v:>11.3}"), Style::new().fg(AMBER_DIM)),
+            ]));
         }
     }
 
-    frame.render_widget(
-        Paragraph::new(lines).style(base()).block(panel("MODEL")),
-        area,
-    );
+    frame.render_widget(Paragraph::new(lines).style(base()).block(panel("MODEL")), area);
 }

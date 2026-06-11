@@ -83,9 +83,8 @@ fn upsert_race(conn: &Connection, race: &Value) -> Result<String> {
 /// Returns the number of races whose results/qualifying were newly stored.
 pub async fn sync_current_season(root: PathBuf) -> Result<usize> {
     let conn = db::open(&root)?;
-    let client = reqwest::Client::builder()
-        .user_agent("f1-predictor (personal hobby project)")
-        .build()?;
+    let client =
+        reqwest::Client::builder().user_agent("f1-predictor (personal hobby project)").build()?;
     let mut updates = 0usize;
 
     let season: i64 = chrono::Utc::now().format("%Y").to_string().parse()?;

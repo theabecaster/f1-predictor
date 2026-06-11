@@ -2,20 +2,30 @@
   "trained": "2026-06-11",
   "test_from_season": 2025,
   "features_sql_sha256": "4f5e1dbe4c2e0ccfcc850e77b69d435e334c4890b81c0d4b6315be9a3096f475",
+  "grid_blend_w": 0.25,
   "race": {
     "races": 30,
-    "spearman_mean": 0.6439,
-    "spearman_std": 0.2029,
-    "top3_overlap": 0.6889,
-    "top5_overlap": 0.7733,
+    "spearman_mean": 0.6498,
+    "spearman_std": 0.201,
+    "top3_overlap": 0.7,
+    "top5_overlap": 0.78,
     "winner_hit_rate": 0.6,
-    "podium_exact": 0.2333,
-    "rank_residual_sigma": 4.999,
+    "podium_exact": 0.2667,
+    "finishers": {
+      "races": 30,
+      "spearman_mean": 0.7733,
+      "spearman_std": 0.1749,
+      "top3_overlap": 0.7333,
+      "top5_overlap": 0.8267,
+      "winner_hit_rate": 0.6333,
+      "podium_exact": 0.3
+    },
+    "rank_residual_sigma": 3.288,
     "noise": {
-      "sigma_race": 5.028,
-      "tau": 2.159,
+      "sigma_race": 3.088,
+      "tau": 0.976,
       "sigma_drift": 0.0,
-      "driver_seasons": 43
+      "driver_seasons": 25
     }
   },
   "prequali": {
@@ -26,12 +36,21 @@
     "top5_overlap": 0.66,
     "winner_hit_rate": 0.3333,
     "podium_exact": 0.0333,
-    "rank_residual_sigma": 5.715,
+    "finishers": {
+      "races": 30,
+      "spearman_mean": 0.6429,
+      "spearman_std": 0.1783,
+      "top3_overlap": 0.5444,
+      "top5_overlap": 0.74,
+      "winner_hit_rate": 0.3333,
+      "podium_exact": 0.0667
+    },
+    "rank_residual_sigma": 4.252,
     "noise": {
-      "sigma_race": 5.542,
-      "tau": 2.335,
-      "sigma_drift": 0.0,
-      "driver_seasons": 43
+      "sigma_race": 3.951,
+      "tau": 1.717,
+      "sigma_drift": 0.414,
+      "driver_seasons": 25
     }
   },
   "grid_baseline": {
@@ -41,6 +60,15 @@
     "top3_overlap": 0.7222,
     "top5_overlap": 0.78,
     "winner_hit_rate": 0.7,
-    "podium_exact": 0.3
+    "podium_exact": 0.3,
+    "finishers": {
+      "races": 30,
+      "spearman_mean": 0.7518,
+      "spearman_std": 0.1769,
+      "top3_overlap": 0.7667,
+      "top5_overlap": 0.82,
+      "winner_hit_rate": 0.7667,
+      "podium_exact": 0.3667
+    }
   }
 }

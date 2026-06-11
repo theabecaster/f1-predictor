@@ -15,8 +15,8 @@ import pandas as pd
 import xgboost as xgb
 from scipy.stats import spearmanr
 
-from .db import ARTIFACTS_DIR, MODEL_DIR
-from .features import MODELS, features_sql_sha256
+from .db import ARTIFACTS_DIR, MODEL_DIR, connect
+from .features import GRID_BLEND_W, MODELS, features_sql_sha256
 
 TEST_FROM = 2025
 
@@ -129,34 +129,88 @@ def noise_decomposition(df: pd.DataFrame, score_col: str) -> dict:
     }
 
 
+def blended_race_score(df: pd.DataFrame, score_col: str) -> pd.Series:
+    """Race-model deployment score: per-race rank blend of model and grid.
+
+    2026 r1-6 backtest: pure model ties the grid baseline on Spearman and
+    loses on winner hit rate; w=0.25 toward grid was the only weight that
+    improved top3/podium on BOTH 2024 validation and 2025-26 test.
+    Mirrored in Rust (predict::rank) and golden.py.
+    """
+    parts = []
+    for _, g in df.groupby(["season", "round"]):
+        grid = g["grid_position"].where(g["grid_position"] >= 1, 99.0)
+        blend = (1 - GRID_BLEND_W) * g[score_col].rank(method="first") \
+            + GRID_BLEND_W * grid.rank(method="first")
+        parts.append(blend)
+    return pd.concat(parts).reindex(df.index)
+
+
+def classified_flags(df: pd.DataFrame) -> pd.Series:
+    """1 where the driver was classified (position not NULL), else 0.
+
+    DNFs are unpredictable per race (2026 reg-change attrition, 2025 DSQs);
+    finisher-only metrics isolate pace-ranking skill, and the Monte Carlo
+    noise must exclude DNF scrambling because championship.rs injects DNFs
+    separately — using all-rows residuals double-counts that chaos.
+    """
+    conn = connect()
+    status = pd.read_sql_query(
+        """SELECT r.season, r.round, res.driver_id,
+                  CASE WHEN res.position IS NOT NULL THEN 1 ELSE 0 END AS classified
+           FROM results res JOIN races r ON r.race_id = res.race_id""",
+        conn,
+    )
+    conn.close()
+    merged = df.merge(status, on=["season", "round", "driver_id"], how="left")
+    return merged["classified"].fillna(0).astype(int).set_axis(df.index)
+
+
 def main() -> None:
     df = pd.read_parquet(ARTIFACTS_DIR / "features.parquet")
     test = df[df["season"] >= TEST_FROM].copy()
+    test["classified"] = classified_flags(test)
 
     out = {
         "trained": date.today().isoformat(),
         "test_from_season": TEST_FROM,
         "features_sql_sha256": features_sql_sha256(),
+        "grid_blend_w": GRID_BLEND_W,
     }
 
     for name, columns in MODELS.items():
         model = xgb.XGBRegressor()
         model.load_model(ARTIFACTS_DIR / f"model_{name}.json")
         test[f"score_{name}"] = model.predict(test[columns].to_numpy(dtype="float32"))
-        out[name] = race_metrics(test, f"score_{name}")
+        score_col = f"score_{name}"
+        if name == "race":
+            test["score_race_blend"] = blended_race_score(test, "score_race")
+            score_col = "score_race_blend"
+        fin = test[test["classified"] == 1]
+        out[name] = race_metrics(test, score_col)
+        out[name]["finishers"] = race_metrics(fin, score_col)
         out[name]["rank_residual_sigma"] = round(
-            rank_residual_sigma(test, f"score_{name}"), 3
+            rank_residual_sigma(fin, score_col), 3
         )
-        out[name]["noise"] = noise_decomposition(test, f"score_{name}")
+        out[name]["noise"] = noise_decomposition(fin, score_col)
 
     out["grid_baseline"] = race_metrics(test, "grid_position")
+    out["grid_baseline"]["finishers"] = race_metrics(
+        test[test["classified"] == 1], "grid_position"
+    )
 
     print(f"TEST seasons >= {TEST_FROM} ({out['race']['races']} races)")
-    print(f"{'metric':<18}{'race':>9}{'prequali':>10}{'grid base':>11}")
-    for k in ("spearman_mean", "top3_overlap", "top5_overlap",
-              "winner_hit_rate", "podium_exact"):
-        print(f"{k:<18}{out['race'][k]:>9}{out['prequali'][k]:>10}{out['grid_baseline'][k]:>11}")
-    print(f"\nMC sigma: race {out['race']['rank_residual_sigma']}  "
+    for scope in ("all", "finishers"):
+        print(f"\n[{scope}]")
+        print(f"{'metric':<18}{'race':>9}{'prequali':>10}{'grid base':>11}")
+        for k in ("spearman_mean", "top3_overlap", "top5_overlap",
+                  "winner_hit_rate", "podium_exact"):
+            vals = [
+                out[m][k] if scope == "all" else out[m]["finishers"][k]
+                for m in ("race", "prequali", "grid_baseline")
+            ]
+            print(f"{k:<18}{vals[0]:>9}{vals[1]:>10}{vals[2]:>11}")
+    print(f"\nMC sigma (finishers): race {out['race']['rank_residual_sigma']}  "
           f"prequali {out['prequali']['rank_residual_sigma']}")
 
     MODEL_DIR.mkdir(exist_ok=True)

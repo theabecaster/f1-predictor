@@ -29,6 +29,7 @@ async fn main() -> anyhow::Result<()> {
         full_name: "Andrea Kimi Antonelli".into(),
         constructor_name: Some("Mercedes".into()),
         actual_finish: None,
+        finish_status: None,
         features: contract.features.iter().map(|f| f.fill_missing).collect(),
         score: 5.61,
         predicted_pos: 1,

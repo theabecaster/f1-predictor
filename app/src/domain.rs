@@ -13,6 +13,18 @@ pub struct Race {
     pub has_sprint: bool,
 }
 
+/// One row of the current WDC standings, computed from race + sprint results.
+#[derive(Debug, Clone)]
+pub struct DriverStanding {
+    pub driver_id: String,
+    pub code: Option<String>,
+    pub full_name: String,
+    pub constructor_name: String,
+    pub points: f64,
+    pub wins: i64,
+    pub podiums: i64,
+}
+
 /// One driver's row out of shared/features.sql, plus the model score.
 #[derive(Debug, Clone)]
 pub struct DriverPrediction {
@@ -21,6 +33,8 @@ pub struct DriverPrediction {
     pub full_name: String,
     pub constructor_name: Option<String>,
     pub actual_finish: Option<i64>,
+    /// non-finish marker when known: "DNF", "DNS" or "DSQ"
+    pub finish_status: Option<String>,
     /// Feature values in contract order (already fill_missing-applied).
     pub features: Vec<f32>,
     pub score: f32,

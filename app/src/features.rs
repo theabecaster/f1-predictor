@@ -61,8 +61,7 @@ pub fn compute(
         let features = feat_idx
             .iter()
             .map(|&(i, fill)| {
-                row.get::<_, Option<f64>>(i)
-                    .map(|v| v.map(|x| x as f32).unwrap_or(fill))
+                row.get::<_, Option<f64>>(i).map(|v| v.map(|x| x as f32).unwrap_or(fill))
             })
             .collect::<std::result::Result<Vec<f32>, _>>()?;
         out.push(DriverPrediction {
@@ -71,6 +70,7 @@ pub fn compute(
             full_name: row.get(idx_name)?,
             constructor_name: row.get(idx_team)?,
             actual_finish: row.get(idx_actual)?,
+            finish_status: None, // enriched later from results.status
             features,
             score: 0.0,
             predicted_pos: 0,

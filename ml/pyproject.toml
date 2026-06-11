@@ -1,7 +1,7 @@
 [project]
 name = "f1ml"
 version = "0.1.0"
-description = "Add your description here"
+description = "F1 predictor training pipeline: Jolpica data download, feature build, XGBoost training, ONNX export"
 readme = "README.md"
 authors = [
     { name = "Abraham Gonzalez", email = "theabecaster0@gmail.com" }

@@ -1,5 +1,5 @@
 //! Ollama client with an endpoint fallback chain:
-//!   $F1TUI_LLM_URL -> LAN host -> localhost -> unavailable.
+//!   `$F1TUI_LLM_URL` -> localhost -> unavailable.
 //! Explanations are decoration; predictions never depend on this module.
 
 use anyhow::{Context, Result, anyhow};
@@ -42,7 +42,8 @@ pub async fn discover() -> Result<Endpoint> {
         if installed.is_empty() {
             continue;
         }
-        let model = std::env::var("F1TUI_OLLAMA_MODEL").ok()
+        let model = std::env::var("F1TUI_OLLAMA_MODEL")
+            .ok()
             .or_else(|| {
                 PREFERRED
                     .iter()
@@ -109,8 +110,12 @@ pub async fn explain(
 ) {
     let result = explain_inner(&tx, &race, &driver, &field, &contract).await;
     match result {
-        Ok(()) => { let _ = tx.send(Message::LlmDone); }
-        Err(e) => { let _ = tx.send(Message::LlmUnavailable(e.to_string())); }
+        Ok(()) => {
+            let _ = tx.send(Message::LlmDone);
+        }
+        Err(e) => {
+            let _ = tx.send(Message::LlmUnavailable(e.to_string()));
+        }
     }
 }
 
@@ -157,10 +162,10 @@ async fn explain_inner(
                 continue;
             }
             let v: Value = serde_json::from_str(line).unwrap_or(Value::Null);
-            if let Some(text) = v["message"]["content"].as_str() {
-                if !text.is_empty() {
-                    let _ = tx.send(Message::LlmChunk(text.to_string()));
-                }
+            if let Some(text) = v["message"]["content"].as_str()
+                && !text.is_empty()
+            {
+                let _ = tx.send(Message::LlmChunk(text.to_string()));
             }
             if v["done"].as_bool() == Some(true) {
                 return Ok(());
