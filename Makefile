@@ -6,11 +6,12 @@
 #   make train    retrain the models from scratch (optional)
 #   make test     golden-race parity test
 #   make ollama   pull the local LLM used for explanations (optional)
+#   make dist     build a shareable zip for non-technical friends (macOS)
 
 SHELL := /bin/bash
 ML := cd ml && uv run python -m
 
-.PHONY: setup data run train test ollama clean
+.PHONY: setup data run train test ollama dist clean
 
 setup:
 	@command -v cargo >/dev/null || { echo "installing rust..."; curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y; }
@@ -42,5 +43,8 @@ ollama:
 	ollama pull qwen3.5:27b-mlx || ollama pull gemma4 || ollama pull llama3.2:3b
 	@echo "✓ LLM ready — explanations will work in the TUI (press e on a driver)"
 
+dist:
+	bash scripts/package.sh
+
 clean:
-	rm -rf app/target ml/.venv ml/artifacts data/f1.db
+	rm -rf app/target ml/.venv ml/artifacts data/f1.db dist

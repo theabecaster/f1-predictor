@@ -46,14 +46,19 @@ impl App {
                 self.resort_all();
             }
             Message::LiveEnded => {
+                // idempotent: the watcher sends this on every idle poll to flush
+                // a stale/phantom live session, so only react on a real transition
+                let was_live = self.live.is_some();
                 self.live = None;
                 self.live_quali_base = None;
-                self.resort_all();
-                // pull final results once the session is over
-                if !self.syncing {
-                    self.want_sync = true;
-                    self.syncing = true;
-                    self.status = "session ended — syncing results...".into();
+                if was_live {
+                    self.resort_all();
+                    // pull final results once the session is over
+                    if !self.syncing {
+                        self.want_sync = true;
+                        self.syncing = true;
+                        self.status = "session ended — syncing results...".into();
+                    }
                 }
             }
             Message::LlmDone => self.explaining = false,

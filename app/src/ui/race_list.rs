@@ -1,7 +1,7 @@
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Rect};
 use ratatui::style::{Modifier, Style};
-use ratatui::text::Span;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Cell, Row, Table, TableState};
 
 use crate::app::App;
@@ -31,9 +31,17 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
             } else {
                 ("· UPCOMING", Style::new().fg(CYAN))
             };
+            let name = if r.has_sprint {
+                Line::from(vec![
+                    Span::raw(r.race_name.clone()),
+                    Span::styled(" ⚡SPR", Style::new().fg(CYAN)),
+                ])
+            } else {
+                Line::from(r.race_name.clone())
+            };
             Row::new([
                 Cell::from(format!("{:>3}", r.round)),
-                Cell::from(r.race_name.clone()),
+                Cell::from(name),
                 Cell::from(r.race_date.clone()),
                 Cell::from(Span::styled(status, style)),
             ])

@@ -42,6 +42,30 @@ async fn run_tui() -> Result<()> {
     spawn_sync(tx.clone(), app.root.clone());
     tokio::spawn(live::watch(tx.clone()));
 
+    // Periodic re-sync so a finished race converges to results on its own —
+    // without it, an app left running never leaves the post-race state until a
+    // manual refresh or restart. Reports only real changes/errors (Ok(0) stays
+    // silent) so it doesn't clobber the status line or fight a manual sync.
+    {
+        let tx = tx.clone();
+        let root = app.root.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(600));
+            tick.tick().await; // consume the immediate first tick (startup already synced)
+            loop {
+                tick.tick().await;
+                match sync::sync_current_season(root.clone()).await {
+                    Ok(0) => {}
+                    res => {
+                        if tx.send(Message::SyncDone(res.map_err(|e| e.to_string()))).is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     // spinner ticker, alive only while the analyst is generating
     let mut ticker: Option<tokio::task::JoinHandle<()>> = None;
 

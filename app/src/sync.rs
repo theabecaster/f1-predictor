@@ -101,7 +101,9 @@ pub async fn sync_current_season(root: PathBuf) -> Result<usize> {
     let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
     let missing: Vec<i64> = conn
         .prepare(
-            "SELECT round FROM races r WHERE r.season=?1 AND r.race_date < ?2
+            // `<=` so a race is queried on its own day too — Jolpica may not
+            // have results yet, but the periodic re-sync converges once it does
+            "SELECT round FROM races r WHERE r.season=?1 AND r.race_date <= ?2
              AND NOT EXISTS (SELECT 1 FROM results res WHERE res.race_id=r.race_id)
              ORDER BY round",
         )?

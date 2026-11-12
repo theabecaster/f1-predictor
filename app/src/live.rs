@@ -23,6 +23,11 @@ use crate::domain::Race;
 const BASE: &str = "https://livetiming.formula1.com/static";
 const IDLE_POLL: Duration = Duration::from_secs(60);
 const LIVE_POLL: Duration = Duration::from_secs(5);
+/// Ticks of LIVE_POLL with no genuine data change before we declare a followed
+/// session dead. The static feed keeps a concluded session "Available" with
+/// frozen data; without this, follow_session would tail it forever. 10 min is
+/// far longer than any real lull (even a long red flag still patches status).
+const STALE_TICKS: u32 = 120;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LivePos {
@@ -109,6 +114,19 @@ fn same_weekend(session_start: &str, race_date: &str) -> bool {
     }
 }
 
+/// True if a session whose StartDate is `start` should be treated as live
+/// *now* (today, ±1 day for UTC-offset sessions crossing midnight). Guards
+/// against the static feed re-serving a concluded weekend's SessionInfo as
+/// "Available", which would otherwise pin the app to a phantom live session.
+/// Permissive when StartDate is missing/unparseable: fall back to the feed's
+/// own status and let follow_session's staleness watchdog catch it.
+fn session_is_current(start: &str, today: &str) -> bool {
+    match (civil_days(start), civil_days(today)) {
+        (Some(s), Some(t)) => (-1..=1).contains(&(t - s)),
+        _ => true,
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 struct Stint {
     compound: String,
@@ -159,12 +177,20 @@ pub async fn watch(tx: UnboundedSender<Message>) {
             && let Ok(info) = get_json(&client, &format!("{BASE}/SessionInfo.json")).await
         {
             let stype = info["Type"].as_str().unwrap_or_default().to_string();
-            // "Qualifying" covers GP quali and sprint shootouts alike
-            if stype == "Race" || stype == "Sprint" || stype == "Qualifying" {
+            let start = info["StartDate"].as_str().unwrap_or_default();
+            let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+            // "Qualifying" covers GP quali and sprint shootouts alike; the date
+            // check rejects a stale weekend's SessionInfo the feed never cleared
+            if (stype == "Race" || stype == "Sprint" || stype == "Qualifying")
+                && session_is_current(start, &today)
+            {
                 let _ = follow_session(&client, &tx, &info, stype).await;
-                let _ = tx.send(Message::LiveEnded);
             }
         }
+        // Idempotent (App ignores it when nothing was live): sent every idle
+        // poll so a phantom live session left over from a concluded weekend
+        // gets flushed even if we never re-entered follow_session for it.
+        let _ = tx.send(Message::LiveEnded);
         if tx.is_closed() {
             return;
         }
@@ -369,6 +395,11 @@ async fn follow_session(
     let mut total_laps = 0i64;
     let mut session_part = 0i64;
     let mut ticks: u32 = 0;
+    // consecutive polls with no data change; once a session has produced data
+    // and then goes quiet for STALE_TICKS, the feed is serving frozen final
+    // results — treat it as ended rather than tailing it indefinitely
+    let mut idle_ticks: u32 = 0;
+    let mut seen_data = false;
 
     loop {
         let mut changed = false;
@@ -419,6 +450,18 @@ async fn follow_session(
         }
         if tx.is_closed() {
             return Ok(());
+        }
+
+        // staleness watchdog: only arms once real data has flowed, so a session
+        // that hasn't started yet isn't killed while waiting for cars on track
+        if changed {
+            seen_data = true;
+            idle_ticks = 0;
+        } else if seen_data {
+            idle_ticks += 1;
+            if idle_ticks >= STALE_TICKS {
+                return Ok(());
+            }
         }
 
         ticks += 1;
@@ -480,6 +523,19 @@ mod tests {
         assert!(!same_weekend("2026-06-15T15:00:00", "2026-06-14"));
         assert!(same_weekend("2026-05-30T15:00:00", "2026-06-01"));
         assert!(!same_weekend("garbage", "2026-06-14"));
+    }
+
+    #[test]
+    fn session_is_current_rejects_stale_weekend_feed() {
+        // today's session, and ±1 day for UTC-offset crossings, are live
+        assert!(session_is_current("2026-06-14T14:00:00", "2026-06-14"));
+        assert!(session_is_current("2026-06-13T22:00:00", "2026-06-14"));
+        assert!(session_is_current("2026-06-15T01:00:00", "2026-06-14"));
+        // a concluded weekend's SessionInfo still served as "Available" is not
+        assert!(!session_is_current("2026-06-07T15:00:00", "2026-06-14"));
+        assert!(!session_is_current("2026-06-10T13:00:00", "2026-06-14"));
+        // unparseable StartDate: stay permissive, let the watchdog decide
+        assert!(session_is_current("", "2026-06-14"));
     }
 
     #[test]

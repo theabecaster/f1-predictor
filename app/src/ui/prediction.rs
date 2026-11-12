@@ -10,6 +10,10 @@ use crate::ui::{
     AMBER, AMBER_DIM, BG, CYAN, GREEN, RED, base, panel, panel_line, spinner, title_style,
 };
 
+fn sprint_span() -> Span<'static> {
+    Span::styled("⚡SPRINT ── ", Style::new().fg(CYAN).add_modifier(Modifier::BOLD))
+}
+
 fn delta_span(diff: i64) -> Span<'static> {
     match diff {
         0 => Span::styled("●".to_string(), Style::new().fg(AMBER_DIM)),
@@ -129,13 +133,14 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         })
         .collect();
 
-    let mut title = vec![
-        Span::styled(
-            format!(" R{:02} {} ── ", race.round, race.race_name.to_uppercase()),
-            title_style(),
-        ),
-        Span::styled(order_tag.to_string(), tag_style.add_modifier(bold)),
-    ];
+    let mut title = vec![Span::styled(
+        format!(" R{:02} {} ── ", race.round, race.race_name.to_uppercase()),
+        title_style(),
+    )];
+    if race.has_sprint {
+        title.push(sprint_span());
+    }
+    title.push(Span::styled(order_tag.to_string(), tag_style.add_modifier(bold)));
     if order == DisplayOrder::Result {
         if let Some(rho) = predict::spearman(field) {
             title.push(Span::styled(format!(" ── ρ {rho:.3}"), title_style()));
@@ -248,16 +253,20 @@ fn render_live(
     } else {
         "STARTING".into()
     };
-    let title = Line::from(vec![
-        Span::styled(
-            format!(" R{:02} {} ── ", race.round, race.race_name.to_uppercase()),
-            title_style(),
-        ),
+    let mut title = vec![Span::styled(
+        format!(" R{:02} {} ── ", race.round, race.race_name.to_uppercase()),
+        title_style(),
+    )];
+    if race.has_sprint {
+        title.push(sprint_span());
+    }
+    title.extend([
         Span::styled("⏺ LIVE", Style::new().fg(RED).add_modifier(bold)),
         Span::styled(format!(" {lap} ── "), title_style()),
         Span::styled("ORDER: EST FINAL", est_style),
         Span::styled(" ", title_style()),
     ]);
+    let title = Line::from(title);
 
     let table = Table::new(
         rows,
@@ -344,11 +353,14 @@ fn render_live_quali(
 
     let segment =
         if ls.session_part > 0 { format!("Q{}", ls.session_part) } else { "QUALI".into() };
-    let title = Line::from(vec![
-        Span::styled(
-            format!(" R{:02} {} ── ", race.round, race.race_name.to_uppercase()),
-            title_style(),
-        ),
+    let mut title = vec![Span::styled(
+        format!(" R{:02} {} ── ", race.round, race.race_name.to_uppercase()),
+        title_style(),
+    )];
+    if race.has_sprint {
+        title.push(sprint_span());
+    }
+    title.extend([
         Span::styled(format!("⏺ LIVE {segment}"), Style::new().fg(RED).add_modifier(bold)),
         Span::styled(" ── ".to_string(), title_style()),
         Span::styled("ORDER: PREDICTED RACE FINISH", pred_style),
@@ -356,6 +368,7 @@ fn render_live_quali(
         Span::styled("GRID: PROVISIONAL", grid_style),
         Span::styled(" ", title_style()),
     ]);
+    let title = Line::from(title);
 
     let table = Table::new(
         rows,
